@@ -117,7 +117,7 @@ export const DICT: Record<string, [string, string]> = {
   '展开': ['Expand', 'Развернуть'],
   '全部': ['All', 'Все'],
   '{n} 项 · 匹配 {m} 项': ['{n} · {m} match', '{n} · совпадений: {m}'],
-  '还有 {n} 项，请缩小搜索或选更细的分支': ['{n} more: narrow the search or pick a smaller branch', 'Ещё {n}: уточните поиск или выберите раздел поменьше'],
+  '还有 {n} 项，继续滚动载入': ['{n} more: keep scrolling to load them', 'Ещё {n}: прокрутите дальше, чтобы загрузить'],
   '列表': ['List', 'Список'],
   '缩略图网格': ['Thumbnail grid', 'Сетка миниатюр'],
   '格子大小': ['Cell size', 'Размер ячеек'],

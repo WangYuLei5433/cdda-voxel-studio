@@ -33,7 +33,7 @@ npm run dev                          # http://127.0.0.1:5180
   changes the preview, not any file.
 - **Try on** puts any model library file on the selected object, sized for it: a creature as tall
   as its CDDA volume suggests, an item as long as its longest side. "Copy mapping entry" copies a
-  line for the model library's `tools/deadwood/mapping.json`:
+  line for the model library's `tools/cubeclysm/mapping.json`:
   `{"id": …, "pool": "<set>:<file>", "file": …, "height"/"fit": …, "why": ""}`. Nothing is written;
   `?try=<library key>` keeps the model on in the URL.
 - `?lang=en|zh_CN|ru` picks the interface language. The default follows the browser.

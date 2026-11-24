@@ -21,7 +21,8 @@ import { branchOf, buildTree, inBranch, KIND_NAME, KINDS, pathOf, trail, type Ki
 
 type Tab = Kind;
 const FILTERS: (Status | 'all')[] = ['all', 'voxel', 'mesh', 'none', 'library'];
-const LIST_LIMIT = 400;
+/** Rows the list shows at first and adds each time it is scrolled near its end. */
+const LIST_PAGE = 300;
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 
@@ -266,6 +267,10 @@ function branchEntries(): { kind: Tab; e: CatalogEntry }[] {
   return out;
 }
 
+let listRows: { kind: Tab; e: CatalogEntry }[] = [];
+let listCount = LIST_PAGE;
+let listKey = '';
+
 function renderList(): void {
   const all = branchEntries();
   const kindById = new Map(all.map((x) => [x.e, x.kind]));
@@ -277,25 +282,59 @@ function renderList(): void {
     .join('');
   const shown = filter === 'all' ? found : found.filter(({ kind, e }) => status(kind, e) === filter);
   $('#ed-count').textContent = `${branchLabel(branch)} ${t('{n} 项 · 匹配 {m} 项', { n: all.length, m: shown.length })}`;
-  const mixed = branch === ALL;
-  const grid = layout === 'grid';
   const list = $('#ed-list');
-  list.className = grid ? `ed-list grid cell-${cellSize}` : 'ed-list';
-  list.innerHTML =
-    shown.slice(0, LIST_LIMIT).map(({ kind, e }) => {
-      const st = status(kind, e);
-      const sel = selected?.kind === kind && selected.id === e.id;
-      const mark = '';
-      const sym = `<span class="sym" style="color:${symColor(e.color)}">${esc(e.sym)}</span>`;
-      if (grid) {
-        const url = thumbs.peek(`${kind}:${e.id}`);
-        const pic = url ? `<img alt="" src="${url}">` : sym;
-        return `<li role="option" data-kind="${kind}" data-id="${esc(e.id)}" aria-selected="${sel}" title="${esc(`${e.name} · ${e.id}\n${mixed ? `${KIND_NAME[kind]} · ` : ''}${STATUS_LABEL[st]}`)}"><span class="th${url === undefined ? ' wait' : ''}">${pic}</span><span class="nm">${esc(e.name)}${mark}</span><span class="dot st-${st}"></span></li>`;
-      }
-      return `<li role="option" data-kind="${kind}" data-id="${esc(e.id)}" aria-selected="${sel}" title="${esc(STATUS_LABEL[st])}">${sym}<span class="names"><b>${esc(e.name)}${mark}</b><small>${mixed ? `${KIND_NAME[kind]} · ` : ''}${esc(e.id)}</small></span><span class="dot st-${st}"></span></li>`;
-    }).join('') + (shown.length > LIST_LIMIT ? `<li class="more">${t('还有 {n} 项，请缩小搜索或选更细的分支', { n: shown.length - LIST_LIMIT })}</li>` : '');
+  list.className = layout === 'grid' ? `ed-list grid cell-${cellSize}` : 'ed-list';
+  // Rows load a page at a time as the list scrolls; the loaded count survives re-renders of the
+  // same list (selecting an object) and resets when the branch, search or filter changes.
+  const key = `${branch}\u0000${query}\u0000${filter}`;
+  if (key !== listKey) { listKey = key; listCount = LIST_PAGE; }
+  const at = selected ? shown.findIndex(({ kind, e }) => kind === selected!.kind && e.id === selected!.id) : -1;
+  if (at >= listCount) listCount = Math.ceil((at + 1) / LIST_PAGE) * LIST_PAGE;
+  listRows = shown;
+  list.innerHTML = listRows.slice(0, listCount).map(rowHtml).join('') + moreHtml();
   renderLayout();
-  if (grid) observeThumbs();
+  afterRows();
+}
+
+function rowHtml({ kind, e }: { kind: Tab; e: CatalogEntry }): string {
+  const st = status(kind, e);
+  const sel = selected?.kind === kind && selected.id === e.id;
+  const mixed = branch === ALL;
+  const sym = `<span class="sym" style="color:${symColor(e.color)}">${esc(e.sym)}</span>`;
+  if (layout === 'grid') {
+    const url = thumbs.peek(`${kind}:${e.id}`);
+    const pic = url ? `<img alt="" src="${url}">` : sym;
+    return `<li role="option" data-kind="${kind}" data-id="${esc(e.id)}" aria-selected="${sel}" title="${esc(`${e.name} · ${e.id}\n${mixed ? `${KIND_NAME[kind]} · ` : ''}${STATUS_LABEL[st]}`)}"><span class="th${url === undefined ? ' wait' : ''}">${pic}</span><span class="nm">${esc(e.name)}</span><span class="dot st-${st}"></span></li>`;
+  }
+  return `<li role="option" data-kind="${kind}" data-id="${esc(e.id)}" aria-selected="${sel}" title="${esc(STATUS_LABEL[st])}">${sym}<span class="names"><b>${esc(e.name)}</b><small>${mixed ? `${KIND_NAME[kind]} · ` : ''}${esc(e.id)}</small></span><span class="dot st-${st}"></span></li>`;
+}
+
+/** The row at the end while more rows are left to load (scrolling to it loads them). */
+function moreHtml(): string {
+  const left = listRows.length - listCount;
+  return left > 0 ? `<li class="more">${t('还有 {n} 项，继续滚动载入', { n: left })}</li>` : '';
+}
+
+/** Load the next page of rows below the ones shown. */
+function loadMoreRows(): void {
+  const list = $('#ed-list');
+  if (listCount >= listRows.length) return;
+  list.querySelector('.more')?.remove();
+  const from = listCount;
+  listCount += LIST_PAGE;
+  list.insertAdjacentHTML('beforeend', listRows.slice(from, listCount).map(rowHtml).join('') + moreHtml());
+  afterRows();
+}
+
+const moreObserver = new IntersectionObserver((records) => {
+  if (records.some((r) => r.isIntersecting)) loadMoreRows();
+}, { root: $('#ed-list'), rootMargin: '0px 0px 600px 0px' });
+
+function afterRows(): void {
+  moreObserver.disconnect();
+  const more = $('#ed-list').querySelector('.more');
+  if (more) moreObserver.observe(more);
+  if (layout === 'grid') observeThumbs();
 }
 
 function renderLayout(): void {
@@ -470,7 +509,7 @@ function buildTry(kind: Tab, e: CatalogEntry, key: string): Promise<Subject> {
 }
 
 /**
- * One line for tools/deadwood/mapping.json (cdda-cubeclysm-3d): the object's id, the tried file
+ * One line for tools/cubeclysm/mapping.json (cdda-cubeclysm-3d): the object's id, the tried file
  * as "<set>:<file>", where the library will keep it, and the size tried. `why` is left to fill in.
  */
 function trySnippet(kind: Tab, e: CatalogEntry, key: string): string {
