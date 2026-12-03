@@ -1,7 +1,7 @@
 // The studio's right-hand panel: what the object is (its CDDA data), how it is shown (voxel
 // model, mesh model or stand-in box) and its size. Plain DOM; main.ts owns the state.
 import { VOXELS_PER_TILE, WORLD } from '../render/world-scale';
-import { KIND_LABEL, STATUS_LABEL, type CatalogEntry, type CatalogKind, type Status } from './catalog';
+import { isFoldedVehicleTemplate, KIND_LABEL, STATUS_LABEL, type CatalogEntry, type CatalogKind, type Status } from './catalog';
 import type { Measure } from './stage';
 import type { Subject } from './subject';
 import { listSep, t } from './i18n';
@@ -13,6 +13,7 @@ const fmt = (n: number, digits = 2) => (Number.isFinite(n) ? n.toFixed(digits) :
 const SIZE_NAMES = ['', t('极小'), t('小'), t('中'), t('大'), t('巨大')];
 
 function identity(kind: CatalogKind | 'vox', e: CatalogEntry, branch: string): string {
+  const template = isFoldedVehicleTemplate(kind, e);
   const rows: [string, string][] = [['id', `<span class="mono">${esc(e.id)}</span>`]];
   if (kind !== 'vox') rows.push([t('类别'), KIND_LABEL[kind]]);
   if (branch) rows.push([t('分支'), esc(branch)]);
@@ -24,16 +25,21 @@ function identity(kind: CatalogKind | 'vox', e: CatalogEntry, branch: string): s
   if (e.size) rows.push([t('尺寸等级'), `${e.size}（${SIZE_NAMES[e.size] ?? ''}）`]);
   if (e.length) rows.push([t('车身'), t('{l} × {w} 格', { l: e.length, w: e.width ?? 1 })]);
   if (e.types?.length) rows.push([t('物品类型'), `<span class="mono">${esc(e.types.join(', '))}</span>`]);
-  if (e.volume !== undefined) rows.push([t('体积'), e.volume >= 1000 ? `${fmt(e.volume / 1000, 2)} L` : `${fmt(e.volume, 0)} ml`]);
-  if (e.weight !== undefined) rows.push([t('重量'), e.weight >= 1000 ? `${fmt(e.weight / 1000, 2)} kg` : `${fmt(e.weight, 1)} g`]);
-  if (e.longestSide !== undefined) rows.push([t('最长边'), `${fmt(e.longestSide / 10, 1)} cm${e.longestSideDefault ? t('（按体积估算）') : ''}`]);
+  if (template) {
+    rows.push([t('体积'), t('按折叠部件计算')], [t('重量'), t('按实际载具计算')], [t('最长边'), t('模板无固定参考值')]);
+  } else {
+    if (e.volume !== undefined) rows.push([t('体积'), e.volume >= 1000 ? `${fmt(e.volume / 1000, 2)} L` : `${fmt(e.volume, 0)} ml`]);
+    if (e.weight !== undefined) rows.push([t('重量'), e.weight >= 1000 ? `${fmt(e.weight / 1000, 2)} kg` : `${fmt(e.weight, 1)} g`]);
+    if (e.longestSide !== undefined) rows.push([t('最长边'), `${fmt(e.longestSide / 10, 1)} cm${e.longestSideDefault ? t('（按体积估算）') : ''}`]);
+  }
   if (e.requiredStr !== undefined) rows.push([t('拖动所需力量'), String(e.requiredStr)]);
   if (e.variants?.length) rows.push([t('变体'), esc(e.variants.map((v) => v.name).join(listSep()))]);
   if (e.file) rows.push([t('定义文件'), `<span class="mono">data/json/${esc(e.file)}</span>`]);
   if (e.looksLike) rows.push(['looks_like', `<span class="mono">${esc(e.looksLike)}</span>`]);
   if (e.color && kind !== 'vox') rows.push([t('颜色'), `<span class="mono">${esc(e.color)}</span>`]);
   const flags = e.flags?.length ? `<details><summary>${t('标志 {n} 个', { n: e.flags.length })}</summary><div class="chips">${e.flags.map((f) => `<span class="chip">${esc(f)}</span>`).join('')}</div></details>` : '';
-  return `<section class="ed-sec"><div class="ed-name">${esc(e.name)}${e.unofficialName ? ` <span class="ed-badge" title="${t('非官方译名')}">*</span>` : ''}</div>${e.en !== e.name ? `<div class="ed-en">${esc(e.en)}</div>` : ''}
+  return `<section class="ed-sec"><div class="ed-name">${esc(e.name)}${e.unofficialName ? ` <span class="ed-badge" title="${t('非官方译名')}">*</span>` : ''}</div>${!template && e.en !== e.name ? `<div class="ed-en">${esc(e.en)}</div>` : ''}
+    ${template ? `<p class="ed-hint">${t('游戏折叠载具时生成具体物品。预览模型的实测尺寸见视图。')}</p>` : ''}
     <dl class="ed-kv" style="margin-top:6px">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>${flags}</section>`;
 }
 

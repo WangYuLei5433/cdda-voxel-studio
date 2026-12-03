@@ -83,6 +83,11 @@ export interface CatalogNames {
   generated: Record<string, string[]>;
 }
 
+/** CDDA fills this prototype's instance data when a vehicle is folded. */
+export function isFoldedVehicleTemplate(kind: CatalogKind | 'vox', entry: CatalogEntry): boolean {
+  return kind === 'item' && entry.id === 'generic_folded_vehicle';
+}
+
 /**
  * Give every entry its display name in one language (`names`, or English when null): the
  * translation when there is one, else the English name. Studio-made names are flagged.
@@ -92,8 +97,9 @@ export function applyNames(catalog: EditorCatalog, names: CatalogNames | null): 
     const table = names?.kinds[kind] ?? {};
     const made = new Set(names?.generated[kind] ?? []);
     for (const e of catalog[kind]) {
-      e.name = table[e.id] ?? e.en;
-      if (made.has(e.id)) e.unofficialName = true;
+      const template = isFoldedVehicleTemplate(kind, e);
+      e.name = template ? t('折叠载具（运行时模板）') : table[e.id] ?? e.en;
+      e.unofficialName = !template && made.has(e.id);
       for (const v of e.variants ?? []) v.name = names?.variant[v.id] ?? v.en;
     }
   }

@@ -25,3 +25,16 @@ for (const [kind, id, check] of cases) {
     await page.screenshot({ path: `build/box-${id}.png` });
   });
 }
+
+test('shows runtime values for the folded vehicle template', async ({ page }) => {
+  await page.goto('/?kind=item&id=generic_folded_vehicle&lang=zh_CN');
+  const inspector = page.locator('#ed-inspector');
+  await expect(inspector.locator('.ed-name')).toHaveText('折叠载具（运行时模板）');
+  await expect(inspector).toContainText('按折叠部件计算');
+  await expect(inspector).toContainText('模板无固定参考值');
+  await expect(inspector).not.toContainText('0.0 cm');
+  await expect(inspector).not.toContainText('seeing this is a bug');
+
+  await page.goto('/?kind=item&id=folded_bicycle&lang=zh_CN');
+  await expect(inspector).toContainText('18.50 L');
+});
